@@ -1,0 +1,1245 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Saniye Tahmin & Çiz Anlat | Design by Adem İnce</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;600;700;800&display=swap" rel="stylesheet" />
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background: radial-gradient(circle at top, #0f172a, #020617);
+            color: #f8fafc;
+            overflow-x: hidden;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .font-game { font-family: 'Fredoka', sans-serif; }
+        .touch-btn { touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+        .water-surface {
+            background: linear-gradient(180deg, rgba(14,165,233,0.85) 0%, rgba(3,105,161,0.95) 100%);
+            box-shadow: inset 0 6px 14px rgba(186,230,253,0.45);
+        }
+        #toastBox { transition: opacity 0.25s ease, transform 0.25s ease; }
+        canvas { touch-action: none; }
+        #confetti span { position: absolute; top: -40px; font-size: 28px; animation: fall 3s linear infinite; }
+        @keyframes fall { to { transform: translateY(110vh) rotate(360deg); } }
+    </style>
+</head>
+<body class="min-h-screen w-full flex flex-col">
+
+    <!-- TOAST BİLDİRİM -->
+    <div id="toastBox" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-2xl bg-slate-900/95 border border-sky-400/50 text-sky-100 text-sm font-bold shadow-2xl opacity-0 pointer-events-none">
+        Hazır!
+    </div>
+
+    <!-- SÜRE BİTTİ / TUR SONU UYARI MODALI -->
+    <div id="cizTimeUpModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="w-full max-w-md bg-slate-900 border-2 border-amber-400/70 rounded-3xl p-6 text-center shadow-2xl flex flex-col gap-3">
+            <div class="text-5xl">⏰</div>
+            <h2 class="font-game text-3xl font-bold text-amber-300">Süre Bitti!</h2>
+            <p id="cizTimeUpStats" class="text-base font-bold text-white">Bu turda 0 doğru bilindi!</p>
+            <div class="grid grid-cols-2 gap-3 my-1">
+                <div class="bg-rose-500/20 border border-rose-400/50 rounded-2xl p-3">
+                    <div class="text-xs font-bold text-rose-300">Kırmızı Takım</div>
+                    <div id="modalScoreRed" class="font-game text-3xl font-bold text-rose-400">0</div>
+                </div>
+                <div class="bg-sky-500/20 border border-sky-400/50 rounded-2xl p-3">
+                    <div class="text-xs font-bold text-sky-300">Mavi Takım</div>
+                    <div id="modalScoreBlue" class="font-game text-3xl font-bold text-sky-400">0</div>
+                </div>
+            </div>
+            <div id="cizTimeUpNext" class="p-3 rounded-2xl bg-indigo-500/20 border border-indigo-400/50 text-indigo-100 font-bold text-sm">
+                Sıra diğer takıma geçti!
+            </div>
+            <button id="cizTimeUpCloseBtn" class="mt-2 w-full py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm shadow-lg cursor-pointer touch-btn">
+                Devam Et
+            </button>
+        </div>
+    </div>
+
+    <!-- MAÇ SONU KAZANAN MODALI -->
+    <div id="winModal" class="hidden fixed inset-0 z-50 bg-slate-950/90 flex items-center justify-center p-4 overflow-hidden">
+        <div id="confetti"></div>
+        <div class="relative text-center bg-slate-900 border-4 border-amber-400 rounded-3xl p-8 w-full max-w-md">
+            <div class="text-7xl animate-bounce">🏆</div>
+            <h2 id="winTitle" class="font-game text-4xl font-bold text-amber-300 my-3"></h2>
+            <p id="winScore" class="text-lg font-bold text-white mb-4"></p>
+            <button id="winCloseBtn" class="w-full py-3 rounded-2xl bg-emerald-500 text-slate-950 font-extrabold cursor-pointer touch-btn">Tamam</button>
+        </div>
+    </div>
+
+    <!-- ===================== HOST / TV GÖRÜNÜMÜ ===================== -->
+    <div id="hostView" class="flex-1 flex flex-col w-full max-w-7xl mx-auto p-3 sm:p-5 gap-4">
+        <!-- ÜST BAR -->
+        <header class="flex flex-col md:flex-row items-center justify-between gap-3 bg-slate-900/80 border border-slate-700/70 rounded-3xl p-4 shadow-xl">
+            <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-sky-400 to-indigo-600 flex items-center justify-center text-2xl shadow-lg">🎮</div>
+                <div>
+                    <h1 class="font-game text-xl sm:text-2xl font-bold tracking-tight text-white">Parti Oyun Merkezi</h1>
+                    <p class="text-xs text-slate-400">Design by Adem İnce • <span id="syncStatus" class="text-amber-300 font-semibold">Hazırlanıyor...</span></p>
+                </div>
+            </div>
+
+            <!-- OYUN SEÇME BAR -->
+            <div class="flex flex-wrap items-center justify-center gap-2">
+                <button id="navDalisBtn" class="px-4 py-2 rounded-2xl bg-sky-500 text-slate-950 font-bold text-xs sm:text-sm shadow-lg cursor-pointer touch-btn">
+                    🤿 Saniye Tahmin
+                </button>
+                <button id="navCizBtn" class="px-4 py-2 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs sm:text-sm border border-slate-600 cursor-pointer touch-btn">
+                    🎨 Çiz Anlat
+                </button>
+                <button id="soundBtn" class="px-4 py-2 rounded-2xl bg-slate-800 border border-slate-600 text-slate-200 font-bold text-xs sm:text-sm cursor-pointer touch-btn">🔇 Sesi Aç</button>
+                <button id="previewDrawerBtn" class="px-4 py-2 rounded-2xl bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/50 font-bold text-xs sm:text-sm cursor-pointer touch-btn">
+                    📱 Çizer Önizleme
+                </button>
+            </div>
+
+            <div class="flex items-center gap-3">
+                <div class="text-right hidden sm:block">
+                    <div class="text-[11px] text-slate-400 font-semibold">ODA KODU</div>
+                    <div id="roomCodeText" class="font-game text-2xl font-bold tracking-widest text-emerald-400">----</div>
+                </div>
+                <div id="qrcode" class="bg-white p-1.5 rounded-xl shadow-md"></div>
+            </div>
+        </header>
+
+        <!-- ===== OYUN 1: SANİYE TAHMİN - DALIŞ ===== -->
+        <section id="dalisSection" class="flex-1 flex flex-col gap-4">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-center bg-slate-900/70 border border-slate-700/70 rounded-3xl p-4">
+                <div class="text-center md:text-left">
+                    <div class="text-xs font-bold uppercase tracking-wider text-sky-300">Hedef Süre</div>
+                    <div id="targetTimeText" class="font-game text-5xl sm:text-6xl font-bold text-white drop-shadow">7.5 sn</div>
+                </div>
+                <div class="text-center">
+                    <div id="roundWinnerText" class="text-sm sm:text-base font-bold text-amber-300 bg-amber-500/10 border border-amber-400/30 rounded-2xl px-4 py-2 inline-block">
+                        QR okutun veya Test Modu ile kulvarlara basılı tutup atlayın!
+                    </div>
+                </div>
+                <div class="flex flex-wrap items-center justify-center md:justify-end gap-2">
+                    <button id="testModeBtn" class="px-4 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs sm:text-sm shadow-lg cursor-pointer touch-btn">
+                        ⌨️ Test Modu (1-4)
+                    </button>
+                    <button id="newRoundBtn" class="px-4 py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg cursor-pointer touch-btn">
+                        🔄 Yeni Tur
+                    </button>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-center gap-3 bg-slate-900/70 border border-amber-400/30 rounded-2xl px-4 py-2 text-sm font-bold">
+                <span id="scoreBoard" class="text-amber-200"></span>
+                <button id="resetScoreBtn" class="text-xs text-slate-400 underline cursor-pointer">Skoru sıfırla</button>
+            </div>
+
+            <div id="lanesContainer" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 flex-1">
+                <!-- JS ile 4 kulvar oluşturulacak -->
+            </div>
+        </section>
+
+        <!-- ===== OYUN 2: ÇİZ ANLAT (TAKIM) ===== -->
+        <section id="cizSection" class="hidden flex-1 flex flex-col gap-4">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-center bg-slate-900/80 border border-slate-700/70 rounded-3xl p-4">
+                <div class="flex items-center justify-center md:justify-start gap-4">
+                    <div class="bg-rose-500/20 border border-rose-400/50 rounded-2xl px-4 py-2 text-center">
+                        <div class="text-[11px] font-bold text-rose-300">KIRMIZI</div>
+                        <div id="cizScoreRed" class="font-game text-3xl font-bold text-rose-400">0</div>
+                    </div>
+                    <div class="bg-sky-500/20 border border-sky-400/50 rounded-2xl px-4 py-2 text-center">
+                        <div class="text-[11px] font-bold text-sky-300">MAVİ</div>
+                        <div id="cizScoreBlue" class="font-game text-3xl font-bold text-sky-400">0</div>
+                    </div>
+                </div>
+                <div class="text-center">
+                    <div id="cizTurnInfo" class="font-bold text-amber-300 text-sm sm:text-base">Sıra: Kırmızı Takım • Çizer: Oyuncu 1</div>
+                    <div class="font-game text-5xl font-bold text-white" id="cizTimerDisplay">60</div>
+                </div>
+                <div class="flex flex-wrap items-center justify-center md:justify-end gap-2">
+                    <button id="cizStartBtnHost" class="px-4 py-2.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs sm:text-sm cursor-pointer touch-btn">▶️ Başla (60s)</button>
+                    <button id="cizCorrectBtnHost" class="px-4 py-2.5 rounded-2xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs sm:text-sm cursor-pointer touch-btn">✅ Doğru (+1)</button>
+                    <button id="cizPassBtnHost" class="px-4 py-2.5 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs sm:text-sm cursor-pointer touch-btn">⏭️ Pas</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-4 gap-4 flex-1">
+                <div class="bg-slate-900/70 border border-slate-700/70 rounded-3xl p-4 flex flex-col gap-4">
+                    <div>
+                        <h3 class="font-bold text-rose-400 text-sm mb-2">🔴 Kırmızı Takım</h3>
+                        <ul id="cizRedList" class="text-sm text-slate-200 space-y-1"></ul>
+                    </div>
+                    <div class="border-t border-slate-700/70 pt-3">
+                        <h3 class="font-bold text-sky-400 text-sm mb-2">🔵 Mavi Takım</h3>
+                        <ul id="cizBlueList" class="text-sm text-slate-200 space-y-1"></ul>
+                    </div>
+                </div>
+
+                <div class="lg:col-span-3 bg-white rounded-3xl border-4 border-slate-700 shadow-2xl overflow-hidden flex flex-col min-h-[340px]">
+                    <canvas id="tvCanvas" class="w-full aspect-[4/3] bg-white"></canvas>
+                </div>
+            </div>
+        </section>
+
+        <footer class="text-center text-xs text-slate-500 py-1">Design by Adem İnce</footer>
+    </div>
+
+    <!-- ===================== KUMANDA / TELEFON GÖRÜNÜMÜ ===================== -->
+    <div id="controllerView" class="hidden min-h-screen w-full max-w-md mx-auto p-4 flex flex-col gap-4">
+        <div class="flex items-center justify-between bg-slate-900/90 border border-slate-700 rounded-2xl p-3">
+            <div>
+                <div class="font-game text-lg font-bold text-white">Kumanda</div>
+                <div id="ctrlSlotLabel" class="text-xs text-sky-300 font-semibold">Bağlanıyor...</div>
+            </div>
+            <div class="flex items-center gap-2">
+                <button id="ctrlBackHubBtn" class="px-3 py-1.5 rounded-xl bg-slate-800 border border-slate-600 text-xs font-bold text-slate-200 cursor-pointer touch-btn">Oyunlar</button>
+                <button id="ctrlNewRoundBtn" class="px-3 py-1.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-extrabold cursor-pointer touch-btn">Yeni Tur</button>
+            </div>
+        </div>
+
+        <!-- 1. TELEFON OYUN SEÇME LOBİSİ -->
+        <div id="ctrlGameHubPanel" class="flex-1 flex flex-col justify-center gap-4">
+            <h2 class="text-center font-game text-2xl font-bold text-white">Hangi oyunu oynamak istiyorsun?</h2>
+            <button id="ctrlPickDalisBtn" class="w-full py-5 rounded-3xl bg-gradient-to-r from-sky-500 to-indigo-600 text-white font-game text-xl font-bold shadow-xl cursor-pointer touch-btn">
+                🤿 Saniye Tahmin: Dalış
+            </button>
+            <button id="ctrlPickCizBtn" class="w-full py-5 rounded-3xl bg-gradient-to-r from-rose-500 to-amber-500 text-white font-game text-xl font-bold shadow-xl cursor-pointer touch-btn">
+                🎨 Çiz Anlat (Takım)
+            </button>
+        </div>
+
+        <!-- 2. DALIŞ: İSİM + 6 KARAKTER SEÇİMİ -->
+        <div id="ctrlSetupPanel" class="hidden flex-1 flex flex-col gap-4 bg-slate-900/80 border border-slate-700 rounded-3xl p-4">
+            <h2 class="font-game text-xl text-center text-white">Oyuncu Profilin</h2>
+            <input id="ctrlNameInput" type="text" maxlength="14" placeholder="Adını yaz..." class="w-full px-4 py-3 rounded-2xl bg-slate-800 border border-slate-600 text-white font-bold text-center focus:outline-none focus:border-sky-400" />
+            <div class="text-xs text-slate-400 text-center font-semibold">Karakterini Seç (6 Karakter)</div>
+            <div id="ctrlCharGrid" class="grid grid-cols-3 gap-2"></div>
+            <button id="ctrlJoinGameBtn" class="mt-auto w-full py-3.5 rounded-2xl bg-emerald-500 text-slate-950 font-extrabold text-base shadow-lg cursor-pointer touch-btn">
+                Oyuna Katıl 🚀
+            </button>
+        </div>
+
+        <!-- 3. DALIŞ: TEK TUŞLU KUMANDA -->
+        <div id="ctrlPlayPanel" class="hidden flex-1 flex flex-col items-center justify-center gap-5">
+            <div id="ctrlTargetHint" class="text-center font-game text-2xl text-amber-300">Hedef: -- sn</div>
+            <button id="ctrlDiveBtn" class="w-64 h-64 rounded-full bg-gradient-to-b from-sky-400 to-blue-700 border-8 border-sky-200/40 shadow-2xl flex flex-col items-center justify-center text-white font-game text-2xl font-bold active:scale-95 transition-transform cursor-pointer touch-btn">
+                <span>BASILI TUT</span>
+                <span class="text-sm font-sans opacity-90 mt-1">SUYA ATLA</span>
+            </button>
+            <div id="ctrlScoreText" class="text-sm font-bold text-amber-300 text-center"></div>
+            <div id="ctrlResultText" class="text-sm font-bold text-slate-300 text-center">Bıraktığında süren kilitlenir!</div>
+        </div>
+
+        <!-- 4. ÇİZ ANLAT KUMANDA / ÇİZER EKRANI -->
+        <div id="ctrlCizPanel" class="hidden flex-1 flex flex-col gap-3">
+            <!-- Takım Seçimi -->
+            <div id="ctrlCizTeamSelect" class="flex-1 flex flex-col justify-center gap-4 bg-slate-900/80 border border-slate-700 rounded-3xl p-4">
+                <h2 class="font-game text-xl text-center text-white">Takımını Seç</h2>
+                <input id="ctrlCizNameInput" type="text" maxlength="14" placeholder="Adını yaz..." class="w-full px-4 py-3 rounded-2xl bg-slate-800 border border-slate-600 text-white font-bold text-center" />
+                <div class="grid grid-cols-2 gap-3">
+                    <button id="ctrlJoinRedBtn" class="py-5 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-game text-lg font-bold shadow-lg cursor-pointer touch-btn">🔴 Kırmızı</button>
+                    <button id="ctrlJoinBlueBtn" class="py-5 rounded-2xl bg-sky-600 hover:bg-sky-500 text-white font-game text-lg font-bold shadow-lg cursor-pointer touch-btn">🔵 Mavi</button>
+                </div>
+            </div>
+
+            <!-- Çizer Ekranı -->
+            <div id="ctrlCizPlayArea" class="hidden flex-1 flex flex-col gap-2">
+                <div class="bg-amber-500/20 border border-amber-400/50 rounded-2xl px-3 py-2 text-center">
+                    <div class="font-game text-3xl font-bold text-emerald-300">⏱️ <span id="ctrlCizTimer">60</span></div>
+                    <span id="ctrlCizCategory" class="text-[11px] font-extrabold text-amber-300 uppercase">MESLEK</span>
+                    <div id="ctrlCizWord" class="font-game text-2xl font-bold text-white">POLİS</div>
+                </div>
+
+                <div class="bg-white rounded-2xl border-2 border-slate-600 overflow-hidden">
+                    <canvas id="ctrlCanvas" class="w-full aspect-[4/3] bg-white"></canvas>
+                </div>
+
+                <div id="colorPalette" class="grid grid-cols-6 gap-1.5"></div>
+
+                <div class="grid grid-cols-3 gap-2">
+                    <button id="ctrlEraserBtn" class="py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-white text-xs font-bold cursor-pointer touch-btn">🧽 Silgi</button>
+                    <button id="ctrlUndoBtn" class="py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold cursor-pointer touch-btn">↩️ Geri Al</button>
+                    <button id="ctrlClearBtn" class="py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer touch-btn">🗑️ Temizle</button>
+                </div>
+
+                <div class="grid grid-cols-3 gap-2">
+                    <button id="ctrlCizStartBtn" class="py-2.5 rounded-xl bg-emerald-500 text-slate-950 text-xs font-extrabold cursor-pointer touch-btn">▶️ Başla</button>
+                    <button id="ctrlCizCorrectBtn" class="py-2.5 rounded-xl bg-sky-500 text-slate-950 text-xs font-extrabold cursor-pointer touch-btn">✅ Doğru</button>
+                    <button id="ctrlCizPassBtn" class="py-2.5 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold cursor-pointer touch-btn">⏭️ Pas</button>
+                </div>
+            </div>
+
+            <!-- Takım Üyesi Bekleme Ekranı -->
+            <div id="ctrlCizWatcherArea" class="hidden flex-1 flex flex-col justify-center gap-4">
+                <div id="watcherTeamCard" class="rounded-3xl p-6 text-center shadow-2xl border-2 bg-rose-600/30 border-rose-400">
+                    <div id="watcherTeamIcon" class="text-5xl mb-2">🔴</div>
+                    <h2 id="watcherTeamTitle" class="font-game text-2xl font-bold text-white">Kırmızı Takım Üyesi</h2>
+                    <div class="font-game text-6xl font-bold text-white mt-3">⏱️ <span id="watcherTimer">60</span></div>
+                    <p id="watcherTurnInfo" class="text-sm font-bold text-slate-100/90 mt-2">TV ekranına bak ve tahminde bulun!</p>
+                    <div class="grid grid-cols-2 gap-3 mt-5">
+                        <div class="bg-slate-950/40 rounded-2xl p-3 border border-white/15">
+                            <div class="text-xs font-bold text-rose-200">Kırmızı</div>
+                            <div id="watcherScoreRed" class="font-game text-3xl font-bold text-rose-300">0</div>
+                        </div>
+                        <div class="bg-slate-950/40 rounded-2xl p-3 border border-white/15">
+                            <div class="text-xs font-bold text-sky-200">Mavi</div>
+                            <div id="watcherScoreBlue" class="font-game text-3xl font-bold text-sky-300">0</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <footer class="text-center text-[11px] text-slate-400 pb-2">Design by Adem İnce</footer>
+    </div>
+
+    <script>
+        // ===== 6 FARKLI KARAKTER =====
+        const CHARACTERS = [
+            { id: 1, name: "Mavi Dalgıç", emoji: "🤿", color: "#38bdf8" },
+            { id: 2, name: "Kaplumbağa", emoji: "🐢", color: "#4ade80" },
+            { id: 3, name: "Penguen", emoji: "🐧", color: "#94a3b8" },
+            { id: 4, name: "Köpekbalığı", emoji: "🦈", color: "#60a5fa" },
+            { id: 5, name: "Ahtapot", emoji: "🐙", color: "#c084fc" },
+            { id: 6, name: "Balina", emoji: "🐳", color: "#2dd4bf" }
+        ];
+
+        // ===== 40 MESLEK + 40 HAYVAN =====
+        const JOBS = [
+            "Polis","Doktor","Öğretmen","İtfaiyeci","Pilot","Aşçı","Mühendis","Mimar","Hemşire","Diş Hekimi",
+            "Avukat","Hakim","Eczacı","Veteriner","Gazeteci","Fotoğrafçı","Berber","Terzi","Marangoz","Elektrikçi",
+            "Tesisatçı","Boyacı","Kaptan","Astronot","Çiftçi","Balıkçı","Fırıncı","Kasap","Garson","Şoför",
+            "Bahçıvan","Müzisyen","Ressam","Oyuncu","Sporcu","Antrenör","Psikolog","Bankacı","Kurye","Tamirci"
+        ];
+        const ANIMALS = [
+            "At","Kedi","Köpek","Aslan","Kaplan","Fil","Zürafa","Zebra","Maymun","Ayı",
+            "Kurt","Tilki","Tavşan","Sincap","Kirpi","Panda","Koala","Kanguru","Deve","Koyun",
+            "Keçi","İnek","Ördek","Tavuk","Horoz","Kartal","Şahin","Baykuş","Papağan","Penguen",
+            "Yunus","Balina","Köpekbalığı","Ahtapot","Kaplumbağa","Kurbağa","Yılan","Timsah","Kelebek","Arı"
+        ];
+        const COLORS_12 = [
+            "#000000","#ef4444","#f97316","#facc15","#22c55e","#06b6d4",
+            "#3b82f6","#6366f1","#a855f7","#ec4899","#78350f","#64748b"
+        ];
+
+        // Tekrar etmeyen kelime havuzu
+        const usedWords = new Set();
+
+        // Çizim geri alma (Undo) geçmişi
+        let strokeHistory = [];
+
+        // ===== YARDIMCI FONKSİYONLAR =====
+        function generateRoomCode() {
+            const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+            let out = "";
+            for (let i = 0; i < 4; i++) out += chars[Math.floor(Math.random() * chars.length)];
+            return out;
+        }
+        function randomTarget() {
+            return +(3 + Math.random() * 7).toFixed(1);
+        }
+        function createEmptyPlayer(slot) {
+            return {
+                slot,
+                name: `Oyuncu ${slot}`,
+                charId: ((slot - 1) % 6) + 1,
+                connected: false,
+                diving: false,
+                diveStart: null,
+                result: null,
+                score: 0,
+                team: slot % 2 === 1 ? "red" : "blue"
+            };
+        }
+        function showToast(msg) {
+            const el = document.getElementById("toastBox");
+            if (!el) return;
+            el.textContent = msg;
+            el.style.opacity = "1";
+            el.style.transform = "translate(-50%, 0)";
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => {
+                el.style.opacity = "0";
+                el.style.transform = "translate(-50%, -10px)";
+            }, 2200);
+        }
+        function updateSyncStatus(txt, cls = "text-amber-300") {
+            const el = document.getElementById("syncStatus");
+            if (el) { el.textContent = txt; el.className = `${cls} font-semibold`; }
+        }
+        function esc(t) {
+            return String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+        }
+
+        // ===== SES (Güvenli Web Audio API) =====
+        const WIN_SCORE = 15;
+        let audio = null, soundOn = false;
+        function ensureAudioReady() {
+            if (!soundOn || !audio) return false;
+            if (audio.state === "suspended") {
+                audio.resume().catch(() => {});
+            }
+            return true;
+        }
+        function tone(freq, at = 0, dur = 0.15, type = "sine", vol = 0.2) {
+            if (!ensureAudioReady()) return;
+            try {
+                const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + at;
+                o.type = type; o.frequency.value = freq;
+                g.gain.setValueAtTime(vol, t);
+                g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+                o.connect(g).connect(audio.destination);
+                o.start(t); o.stop(t + dur);
+            } catch (e) {}
+        }
+        function splash() {
+            if (!ensureAudioReady()) return;
+            try {
+                const n = Math.floor(audio.sampleRate * 0.5);
+                const buf = audio.createBuffer(1, n, audio.sampleRate), d = buf.getChannelData(0);
+                for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2);
+                const src = audio.createBufferSource(), f = audio.createBiquadFilter();
+                src.buffer = buf; f.type = "lowpass"; f.frequency.value = 1200;
+                src.connect(f).connect(audio.destination); src.start();
+            } catch (e) {}
+        }
+        const playCorrect = () => [660, 880, 1320].forEach((f, i) => tone(f, i * 0.09));
+        const playWin = () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, i * 0.15, 0.3, "triangle"));
+
+        // ===== DALIŞ PUANI =====
+        function getDalisParticipants() {
+            return testMode
+                ? Object.values(gameState.players)
+                : Object.values(gameState.players).filter(p => p.connected || p.result !== null);
+        }
+        function scoreRound() {
+            if (gameState.scored) return false;
+            const participants = getDalisParticipants();
+            if (!participants.length || participants.some(p => p.result === null || !Number.isFinite(p.result))) return false;
+            const bestDifference = Math.min(...participants.map(p => Math.abs(p.result - gameState.targetTime)));
+            const winners = participants.filter(p => Math.abs(Math.abs(p.result - gameState.targetTime) - bestDifference) < 0.005);
+            gameState.scored = true;
+            winners.forEach(p => p.score += 3);
+            document.getElementById("roundWinnerText").textContent = `🏆 Turu kazanan: ${winners.map(p => p.name).join(", ")} (+3 puan) • Hedefe fark: ${bestDifference.toFixed(2)} sn`;
+            playCorrect();
+            return true;
+        }
+        function checkRoundEnd() {
+            const participants = getDalisParticipants();
+            if (participants.length && participants.every(p => p.result !== null)) {
+                scoreRound();
+                renderHostDalis();
+                broadcastState();
+            }
+        }
+        function scoreText() {
+            const list = Object.values(gameState.players).filter(p => p.connected || p.score);
+            return list.sort((a, b) => b.score - a.score).map((p, i) => `${i + 1}. ${p.name}: ${p.score}`).join("  •  ") || "Skor tablosu: henüz puan yok";
+        }
+
+        // ===== MAÇ SONU =====
+        function renderWin() {
+            const w = gameState.ciz.winner, modal = document.getElementById("winModal");
+            if (!w) { modal.classList.add("hidden"); window._winSeen = false; return; }
+            if (window._winSeen) return;
+            window._winSeen = true;
+            document.getElementById("winTitle").textContent = `${w === "blue" ? "Mavi" : "Kırmızı"} Takım Kazandı!`;
+            document.getElementById("winScore").textContent = `Kırmızı ${gameState.ciz.scoreRed} - ${gameState.ciz.scoreBlue} Mavi`;
+            document.getElementById("confetti").innerHTML = Array.from({ length: 30 }, (_, i) =>
+                `<span style="left:${Math.random() * 100}%;animation-delay:${Math.random() * 3}s">${["🎉", "⭐", "🎊"][i % 3]}</span>`).join("");
+            modal.classList.remove("hidden");
+        }
+        function resetMatch() {
+            Object.assign(gameState.ciz, { scoreRed: 0, scoreBlue: 0, winner: null, timeLeft: 60 });
+        }
+
+        // ===== GLOBAL DURUM =====
+        const urlParams = new URLSearchParams(window.location.search);
+        const isPreviewDrawer = urlParams.get("preview") === "drawer";
+        const isControllerMode = urlParams.has("room") || isPreviewDrawer;
+        const isSandboxedPreview = window.location.protocol === "about:" || window.location.hostname === "" || window.location.href.includes("srcdoc");
+        let roomCode = (urlParams.get("room") || generateRoomCode()).toUpperCase();
+        let peer = null;
+        let hostConn = null;
+        let clientConns = {};
+        let mySlot = 1;
+        let myCharId = 1;
+        let myCizTeam = null;
+        let hasSelectedGameOnPhone = false;
+        let hasJoinedProfile = false;
+        let testMode = false;
+        let cizTimerInterval = null;
+        let currentBrushColor = "#000000";
+        let isEraser = false;
+
+        let gameState = {
+            activeGame: "dalis",
+            targetTime: randomTarget(),
+            scored: false,
+            players: {
+                1: createEmptyPlayer(1),
+                2: createEmptyPlayer(2),
+                3: createEmptyPlayer(3),
+                4: createEmptyPlayer(4)
+            },
+            ciz: {
+                scoreRed: 0,
+                scoreBlue: 0,
+                turnCorrect: 0,
+                timeLeft: 60,
+                endsAt: null,
+                running: false,
+                currentTeam: "red",
+                currentDrawerSlot: 1,
+                currentCategory: "MESLEK",
+                currentWord: "POLİS",
+                wordId: 0,
+                lastTurnSummary: null
+            }
+        };
+
+        function broadcastState() {
+            Object.values(clientConns).forEach(conn => {
+                if (conn && conn.open) conn.send({ type: "STATE", state: gameState });
+            });
+        }
+
+        // ===== BAŞLANGIÇ =====
+        window.onload = function () {
+            if (isControllerMode) {
+                document.getElementById("hostView").classList.add("hidden");
+                setupControllerView();
+                if (isPreviewDrawer) {
+                    hasSelectedGameOnPhone = true;
+                    gameState.activeGame = "ciz";
+                    myCizTeam = "red";
+                    document.getElementById("ctrlSlotLabel").textContent = "Çizer Önizleme Modu (Çevrimdışı)";
+                    renderControllerUI();
+                } else {
+                    initControllerPeer();
+                }
+            } else {
+                setupHostUI();
+                renderHostDalis();
+                renderCizHostUI();
+                initHostPeer();
+            }
+        };
+
+        // ===== HOST KURULUMU =====
+        function setupHostUI() {
+            document.getElementById("roomCodeText").textContent = roomCode;
+            const qrTarget = document.getElementById("qrcode");
+            qrTarget.innerHTML = "";
+            const joinUrl = `${window.location.origin}${window.location.pathname}?room=${roomCode}`;
+            try {
+                new QRCode(qrTarget, { text: joinUrl, width: 76, height: 76 });
+            } catch (e) {}
+
+            document.getElementById("navDalisBtn").addEventListener("click", () => switchHostGame("dalis"));
+            document.getElementById("navCizBtn").addEventListener("click", () => switchHostGame("ciz"));
+            document.getElementById("previewDrawerBtn").addEventListener("click", () => {
+                // Önizleme modunu aç (yeni sekmede desteklenmiyorsa kullanıcıya bilgi ver)
+                const previewUrl = `${window.location.origin}${window.location.pathname}?preview=drawer`;
+                if (isSandboxedPreview) {
+                    // Sandboxed iframe içinde doğrudan çizer ekranına geç
+                    document.getElementById("hostView").classList.add("hidden");
+                    setupControllerView();
+                    hasSelectedGameOnPhone = true;
+                    gameState.activeGame = "ciz";
+                    myCizTeam = "red";
+                    window._inlinePreview = true;
+                    document.getElementById("ctrlSlotLabel").textContent = "Çizer Önizleme (Geri dönmek için Oyunlar'a bas)";
+                    renderControllerUI();
+                } else {
+                    window.open(previewUrl, "_blank");
+                }
+            });
+            document.getElementById("newRoundBtn").addEventListener("click", startNewRound);
+            document.getElementById("resetScoreBtn").addEventListener("click", () => {
+                Object.values(gameState.players).forEach(p => p.score = 0);
+                renderHostDalis(); broadcastState();
+            });
+            document.getElementById("soundBtn").addEventListener("click", e => {
+                try {
+                    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+                    if (audio.state === "suspended") audio.resume();
+                } catch (err) {}
+                soundOn = !soundOn;
+                e.currentTarget.textContent = soundOn ? "🔊 Ses Açık" : "🔇 Sesi Aç";
+                playCorrect();
+            });
+            document.getElementById("winCloseBtn").addEventListener("click", () => {
+                resetMatch(); renderCizHostUI(); broadcastState();
+            });
+            document.getElementById("cizTimeUpCloseBtn").addEventListener("click", () => {
+                document.getElementById("cizTimeUpModal").classList.add("hidden");
+            });
+            document.getElementById("testModeBtn").addEventListener("click", () => {
+                testMode = !testMode;
+                document.getElementById("testModeBtn").className = testMode
+                    ? "px-4 py-2.5 rounded-2xl bg-amber-500 text-slate-950 font-extrabold text-xs sm:text-sm shadow-lg cursor-pointer touch-btn"
+                    : "px-4 py-2.5 rounded-2xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs sm:text-sm shadow-lg cursor-pointer touch-btn";
+                showToast(testMode ? "Test Modu Açık! 1-4 tuşları veya kulvarlara basılı tutun." : "Test Modu Kapandı.");
+                renderHostDalis();
+            });
+
+            document.getElementById("cizStartBtnHost").addEventListener("click", startCizTurnTimer);
+            document.getElementById("cizCorrectBtnHost").addEventListener("click", handleCizCorrect);
+            document.getElementById("cizPassBtnHost").addEventListener("click", () => {
+                pickRandomCizWord();
+                renderCizHostUI();
+                broadcastState();
+            });
+
+            window.addEventListener("keydown", e => {
+                if (!testMode || e.repeat) return;
+                const slot = Number(e.key);
+                if (slot >= 1 && slot <= 4) handleDiveStart(slot);
+            });
+            window.addEventListener("keyup", e => {
+                if (!testMode) return;
+                const slot = Number(e.key);
+                if (slot >= 1 && slot <= 4) handleDiveEnd(slot);
+            });
+        }
+
+        function switchHostGame(game) {
+            gameState.activeGame = game;
+            document.getElementById("dalisSection").classList.toggle("hidden", game !== "dalis");
+            document.getElementById("cizSection").classList.toggle("hidden", game !== "ciz");
+            document.getElementById("navDalisBtn").className = game === "dalis"
+                ? "px-4 py-2 rounded-2xl bg-sky-500 text-slate-950 font-bold text-xs sm:text-sm shadow-lg cursor-pointer touch-btn"
+                : "px-4 py-2 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs sm:text-sm border border-slate-600 cursor-pointer touch-btn";
+            document.getElementById("navCizBtn").className = game === "ciz"
+                ? "px-4 py-2 rounded-2xl bg-sky-500 text-slate-950 font-bold text-xs sm:text-sm shadow-lg cursor-pointer touch-btn"
+                : "px-4 py-2 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-xs sm:text-sm border border-slate-600 cursor-pointer touch-btn";
+            if (game === "ciz") {
+                resizeCanvas(document.getElementById("tvCanvas"));
+                renderCizHostUI();
+            }
+            broadcastState();
+        }
+
+        // ===== DALIŞ OYUNU =====
+        function startNewRound() {
+            const participants = getDalisParticipants();
+            if (participants.length && participants.every(p => p.result !== null)) scoreRound();
+            else if (participants.some(p => p.result !== null || p.diving)) showToast("Eksik tur sonuçları sıfırlandı; puan verilmedi.");
+            gameState.scored = false;
+            gameState.targetTime = randomTarget();
+            Object.values(gameState.players).forEach(p => {
+                p.diving = false; p.diveStart = null; p.result = null;
+            });
+            document.getElementById("roundWinnerText").textContent = "Yeni tur başladı! Hedef süreye en yakın olan kazanır.";
+            renderHostDalis();
+            broadcastState();
+        }
+        function handleDiveStart(slot) {
+            const p = gameState.players[slot];
+            if (!p || (!p.connected && !testMode) || p.diving || p.result !== null || gameState.scored) return;
+            splash();
+            p.diving = true;
+            p.diveStart = performance.now();
+            p.result = null;
+            renderHostDalis();
+            broadcastState();
+        }
+        function handleDiveEnd(slot) {
+            const p = gameState.players[slot];
+            if (!p || !p.diving || !Number.isFinite(p.diveStart)) return;
+            p.diving = false;
+            const elapsedMs = performance.now() - p.diveStart;
+            p.diveStart = null;
+            p.result = +Math.max(0, Math.min(120, elapsedMs / 1000)).toFixed(2);
+            evaluateDalisWinner();
+            tone(300, 0, 0.12, "triangle");
+            checkRoundEnd();
+            renderHostDalis();
+            broadcastState();
+        }
+        function evaluateDalisWinner() {
+            const finished = Object.values(gameState.players).filter(p => p.result !== null && Number.isFinite(p.result));
+            if (!finished.length) return;
+            finished.sort((a, b) => Math.abs(a.result - gameState.targetTime) - Math.abs(b.result - gameState.targetTime));
+            const w = finished[0];
+            document.getElementById("roundWinnerText").textContent = `🏆 Şu an lider: ${w.name} (${w.result} sn) • Hedefe fark: ${Math.abs(w.result - gameState.targetTime).toFixed(2)} sn`;
+        }
+        function renderHostDalis() {
+            document.getElementById("targetTimeText").textContent = `${gameState.targetTime} sn`;
+            const container = document.getElementById("lanesContainer");
+            container.innerHTML = "";
+            document.getElementById("scoreBoard").textContent = scoreText();
+            Object.values(gameState.players).forEach(p => {
+                const ch = CHARACTERS.find(c => c.id === p.charId) || CHARACTERS[0];
+                const isOver = p.result !== null && p.result > gameState.targetTime;
+                const badge = p.diving
+                    ? `<span class="text-sky-300 font-bold animate-pulse">Suda...</span>`
+                    : p.result !== null
+                        ? `<span class="${isOver ? 'text-rose-400' : 'text-emerald-400'} font-extrabold">${p.result} sn</span>`
+                        : `<span class="text-slate-400 text-xs">${p.connected || testMode ? 'Hazır' : 'Bekleniyor'}</span>`;
+
+                const lane = document.createElement("div");
+                lane.className = "bg-slate-900/80 border border-slate-700/80 rounded-3xl overflow-hidden flex flex-col justify-between min-h-[240px] shadow-xl select-none cursor-pointer touch-btn";
+                lane.innerHTML = `
+                    <div class="p-3 flex items-center justify-between border-b border-slate-800">
+                        <span class="font-bold text-sm text-white truncate">${ch.emoji} ${esc(p.name)}</span>
+                        ${badge}
+                    </div>
+                    <div class="relative flex-1 flex flex-col justify-end items-center pt-6">
+                        <div class="text-6xl transition-transform duration-300 ${p.diving ? 'translate-y-16 scale-90' : 'translate-y-0'}">${ch.emoji}</div>
+                        <div class="w-full h-24 water-surface mt-2"></div>
+                    </div>`;
+                // Önizleme ve test modunda doğrudan kulvara basılı tutarak oynayabilme
+                lane.addEventListener("pointerdown", () => { if (testMode) handleDiveStart(p.slot); });
+                lane.addEventListener("pointerup", () => { if (testMode) handleDiveEnd(p.slot); });
+                lane.addEventListener("pointercancel", () => { if (testMode) handleDiveEnd(p.slot); });
+                container.appendChild(lane);
+            });
+        }
+
+        // ===== ÇİZ ANLAT =====
+        function pickRandomCizWord() {
+            const totalWords = JOBS.length + ANIMALS.length;
+            if (usedWords.size >= totalWords) usedWords.clear();
+
+            let word = "", category = "";
+            for (let attempts = 0; attempts < 50; attempts++) {
+                const isJob = Math.random() < 0.5;
+                category = isJob ? "MESLEK" : "HAYVAN";
+                const list = isJob ? JOBS : ANIMALS;
+                const candidate = list[Math.floor(Math.random() * list.length)].toLocaleUpperCase("tr-TR");
+                if (!usedWords.has(candidate)) {
+                    word = candidate;
+                    usedWords.add(candidate);
+                    break;
+                }
+            }
+            if (!word) {
+                word = JOBS[0].toLocaleUpperCase("tr-TR");
+                category = "MESLEK";
+            }
+
+            gameState.ciz.currentCategory = category;
+            gameState.ciz.currentWord = word;
+            gameState.ciz.wordId = (gameState.ciz.wordId || 0) + 1;
+            strokeHistory = [];
+            clearCanvas(document.getElementById("tvCanvas"));
+        }
+        function pickDrawer(team) {
+            const list = Object.values(gameState.players).filter(p => p.connected && p.team === team);
+            if (!list.length) return false;
+            const last = gameState.ciz.last || (gameState.ciz.last = { red: 0, blue: 0 });
+            const next = list.find(p => p.slot > last[team]) || list[0];
+            last[team] = next.slot;
+            gameState.ciz.currentDrawerSlot = next.slot;
+            return true;
+        }
+        function ensureDrawer() {
+            if (isPreviewDrawer || window._inlinePreview) return true;
+            const d = gameState.players[gameState.ciz.currentDrawerSlot];
+            if (!d || !d.connected || d.team !== gameState.ciz.currentTeam) return pickDrawer(gameState.ciz.currentTeam);
+            return true;
+        }
+        function renderCizHostUI() {
+            renderWin();
+            document.getElementById("cizScoreRed").textContent = gameState.ciz.scoreRed;
+            document.getElementById("cizScoreBlue").textContent = gameState.ciz.scoreBlue;
+            document.getElementById("cizTimerDisplay").textContent = gameState.ciz.timeLeft;
+            const drawer = gameState.players[gameState.ciz.currentDrawerSlot];
+            const teamLabel = gameState.ciz.currentTeam === "blue" ? "Mavi Takım" : "Kırmızı Takım";
+            document.getElementById("cizTurnInfo").textContent = `Sıra: ${teamLabel} • Çizer: ${drawer ? drawer.name : "Oyuncu"}`;
+
+            const redList = document.getElementById("cizRedList");
+            const blueList = document.getElementById("cizBlueList");
+            redList.innerHTML = "";
+            blueList.innerHTML = "";
+            Object.values(gameState.players).forEach(p => {
+                const isCurrent = p.slot === gameState.ciz.currentDrawerSlot ? " ✏️" : "";
+                if (p.team === "red") redList.innerHTML += `<li>• ${esc(p.name)}${isCurrent}</li>`;
+                if (p.team === "blue") blueList.innerHTML += `<li>• ${esc(p.name)}${isCurrent}</li>`;
+            });
+        }
+        function showCizTimeUpModal(summary) {
+            if (!summary) return;
+            document.getElementById("cizTimeUpStats").textContent = `Bu turda ${summary.correct} doğru bilindi!`;
+            document.getElementById("modalScoreRed").textContent = gameState.ciz.scoreRed;
+            document.getElementById("modalScoreBlue").textContent = gameState.ciz.scoreBlue;
+            document.getElementById("cizTimeUpNext").textContent = `Sıra ${summary.nextTeamLabel}'da • Yeni Çizer: ${summary.nextDrawerName}`;
+            document.getElementById("cizTimeUpModal").classList.remove("hidden");
+        }
+        function startCizTurnTimer() {
+            if (gameState.ciz.running) return;
+            if (gameState.ciz.winner) resetMatch();
+            const isLocalPreview = isPreviewDrawer || window._inlinePreview || isSandboxedPreview;
+            if (!isLocalPreview && !ensureDrawer()) {
+                showToast("Bu takımda bağlı oyuncu yok. Önce oyuncu katılmalı.");
+                return;
+            }
+            clearInterval(cizTimerInterval);
+            document.getElementById("cizTimeUpModal").classList.add("hidden");
+            gameState.ciz.timeLeft = 60;
+            gameState.ciz.endsAt = Date.now() + 60000;
+            gameState.ciz.turnCorrect = 0;
+            gameState.ciz.running = true;
+            gameState.ciz.lastTurnSummary = null;
+            pickRandomCizWord();
+            renderCizHostUI();
+            renderControllerCizUI();
+            broadcastState();
+            const tick = () => {
+                gameState.ciz.timeLeft = Math.max(0, Math.ceil((gameState.ciz.endsAt - Date.now()) / 1000));
+                document.getElementById("cizTimerDisplay").textContent = gameState.ciz.timeLeft;
+                document.getElementById("ctrlCizTimer").textContent = gameState.ciz.timeLeft;
+                document.getElementById("watcherTimer").textContent = gameState.ciz.timeLeft;
+                if (gameState.ciz.timeLeft <= 0) {
+                    tone(180, 0, 0.7, "sawtooth");
+                    clearInterval(cizTimerInterval);
+                    gameState.ciz.running = false;
+                    gameState.ciz.endsAt = null;
+                    advanceCizDrawer(true, gameState.ciz.turnCorrect);
+                } else {
+                    if (gameState.ciz.timeLeft <= 5) tone(1000, 0, 0.08, "square", 0.08);
+                    broadcastState();
+                }
+            };
+            cizTimerInterval = setInterval(tick, 200);
+        }
+        function handleCizCorrect() {
+            if (!gameState.ciz.running || (gameState.ciz.endsAt && Date.now() >= gameState.ciz.endsAt)) {
+                showToast("Tur süresi bitti veya oyun başlamadı.");
+                return;
+            }
+            if (gameState.ciz.currentTeam === "blue") gameState.ciz.scoreBlue++;
+            else gameState.ciz.scoreRed++;
+            gameState.ciz.turnCorrect++;
+            const c = gameState.ciz;
+            if ((c.currentTeam === "blue" ? c.scoreBlue : c.scoreRed) >= WIN_SCORE) {
+                clearInterval(cizTimerInterval);
+                c.running = false;
+                c.endsAt = null;
+                c.winner = c.currentTeam;
+                playWin();
+            } else playCorrect();
+            pickRandomCizWord();
+            clearCanvas(document.getElementById("tvCanvas"));
+            clearCanvas(document.getElementById("ctrlCanvas"));
+            renderCizHostUI();
+            renderControllerCizUI();
+            broadcastState();
+            showToast("Doğru tahmin! +1 Puan 🎉");
+        }
+        function advanceCizDrawer(isTimeUp = false, correctCount = 0) {
+            const nextTeam = gameState.ciz.currentTeam === "red" ? "blue" : "red";
+            if (pickDrawer(nextTeam)) gameState.ciz.currentTeam = nextTeam;
+            else pickDrawer(gameState.ciz.currentTeam);
+            gameState.ciz.timeLeft = 60;
+            pickRandomCizWord();
+            clearCanvas(document.getElementById("tvCanvas"));
+            clearCanvas(document.getElementById("ctrlCanvas"));
+
+            if (isTimeUp) {
+                const nextDrawer = gameState.players[gameState.ciz.currentDrawerSlot];
+                const summary = {
+                    correct: correctCount,
+                    nextTeamLabel: gameState.ciz.currentTeam === "blue" ? "Mavi Takım" : "Kırmızı Takım",
+                    nextDrawerName: nextDrawer ? nextDrawer.name : "Oyuncu",
+                    ts: Date.now()
+                };
+                gameState.ciz.lastTurnSummary = summary;
+                showCizTimeUpModal(summary);
+            }
+            renderCizHostUI();
+            renderControllerCizUI();
+            broadcastState();
+        }
+
+        // ===== CANVAS YARDIMCILARI =====
+        function resizeCanvas(canvas) {
+            if (!canvas) return;
+            if (canvas.width === 800 && canvas.height === 600) return;
+            canvas.width = 800;
+            canvas.height = 600;
+            const ctx = canvas.getContext("2d");
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+        function clearCanvas(canvas) {
+            if (!canvas) return;
+            const ctx = canvas.getContext("2d");
+            ctx.fillStyle = "#ffffff";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+        function drawLineOnCanvas(canvas, x1, y1, x2, y2, color, width) {
+            if (!canvas) return;
+            const ctx = canvas.getContext("2d");
+            ctx.strokeStyle = color;
+            ctx.lineWidth = width;
+            ctx.lineCap = "round";
+            ctx.beginPath();
+            ctx.moveTo(x1 * canvas.width, y1 * canvas.height);
+            ctx.lineTo(x2 * canvas.width, y2 * canvas.height);
+            ctx.stroke();
+        }
+        function redrawCanvasFromHistory(canvas) {
+            clearCanvas(canvas);
+            strokeHistory.forEach(stroke => {
+                stroke.forEach(seg => {
+                    drawLineOnCanvas(canvas, seg.x1, seg.y1, seg.x2, seg.y2, seg.color, seg.width);
+                });
+            });
+        }
+
+        // ===== PEERJS (HOST & CONTROLLER) =====
+        function initHostPeer() {
+            if (isSandboxedPreview) {
+                updateSyncStatus("Önizleme Modu (Test İçin Hazır)", "text-amber-300");
+                return;
+            }
+            try {
+                peer = new Peer(`adem-oyun-${roomCode}`, {
+                    config: { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] }
+                });
+                peer.on("open", () => updateSyncStatus("Bağlantıya Hazır • QR Aktif", "text-emerald-400"));
+                peer.on("connection", conn => {
+                    const freeSlot = [1,2,3,4].find(s => !gameState.players[s].connected);
+                    if (!freeSlot) {
+                        conn.on("open", () => { conn.send({ type: "FULL" }); setTimeout(() => conn.close(), 500); });
+                        return;
+                    }
+                    clientConns[freeSlot] = conn;
+                    gameState.players[freeSlot].connected = true;
+                    conn.on("data", msg => handleHostMessage(freeSlot, msg));
+                    conn.on("open", () => {
+                        conn.send({ type: "ASSIGN", slot: freeSlot, state: gameState });
+                        renderHostDalis(); renderCizHostUI();
+                    });
+                    conn.on("close", () => {
+                        delete clientConns[freeSlot];
+                        gameState.players[freeSlot].connected = false;
+                        gameState.players[freeSlot].diving = false;
+                        gameState.players[freeSlot].diveStart = null;
+                        gameState.players[freeSlot].result = null;
+                        ensureDrawer();
+                        checkRoundEnd();
+                        renderHostDalis(); renderCizHostUI(); broadcastState();
+                    });
+                });
+                peer.on("error", () => updateSyncStatus("Yerel Mod / Bağlantı Yeniden Deneniyor", "text-amber-300"));
+            } catch (e) {
+                updateSyncStatus("Önizleme Modu (Test İçin Hazır)", "text-amber-300");
+            }
+        }
+        function handleHostMessage(slot, msg) {
+            const drawerOnly = ["CIZ_DRAW", "CIZ_CLEAR", "CIZ_UNDO", "CIZ_START", "CIZ_CORRECT", "CIZ_PASS"];
+            if (drawerOnly.includes(msg.type) && slot !== gameState.ciz.currentDrawerSlot) return;
+            if (msg.type === "HELLO") {
+                if (clientConns[slot]?.open) clientConns[slot].send({ type: "ASSIGN", slot, state: gameState });
+            } else if (msg.type === "SELECT_GAME") {
+                switchHostGame(msg.game);
+            } else if (msg.type === "JOIN_PROFILE") {
+                gameState.players[slot].name = String(msg.name || `Oyuncu ${slot}`).trim().slice(0, 20) || `Oyuncu ${slot}`;
+                gameState.players[slot].charId = CHARACTERS.some(ch => ch.id === Number(msg.charId)) ? Number(msg.charId) : 1;
+                renderHostDalis(); broadcastState();
+            } else if (msg.type === "DIVE_START") {
+                handleDiveStart(slot);
+            } else if (msg.type === "DIVE_END") {
+                handleDiveEnd(slot);
+            } else if (msg.type === "NEW_ROUND") {
+                startNewRound();
+            } else if (msg.type === "CIZ_JOIN") {
+                gameState.players[slot].name = String(msg.name || `Oyuncu ${slot}`).trim().slice(0, 20) || `Oyuncu ${slot}`;
+                if (msg.team !== "red" && msg.team !== "blue") return;
+                gameState.players[slot].team = msg.team;
+                if (!gameState.ciz.running) ensureDrawer();
+                renderCizHostUI(); broadcastState();
+            } else if (msg.type === "CIZ_DRAW") {
+                const values = [msg.x1, msg.y1, msg.x2, msg.y2, msg.width].map(Number);
+                const allowedColors = [...COLORS_12, "#ffffff"];
+                if (values.every(Number.isFinite) && values.slice(0, 4).every(v => v >= 0 && v <= 1) && values[4] >= 1 && values[4] <= 50 && allowedColors.includes(msg.color)) {
+                    drawLineOnCanvas(document.getElementById("tvCanvas"), ...values.slice(0, 4), msg.color, values[4]);
+                    if (msg.isNewStroke) strokeHistory.push([]);
+                    if (!strokeHistory.length) strokeHistory.push([]);
+                    strokeHistory[strokeHistory.length - 1].push({ x1: values[0], y1: values[1], x2: values[2], y2: values[3], color: msg.color, width: values[4] });
+                }
+            } else if (msg.type === "CIZ_UNDO") {
+                strokeHistory.pop();
+                redrawCanvasFromHistory(document.getElementById("tvCanvas"));
+            } else if (msg.type === "CIZ_CLEAR") {
+                strokeHistory = [];
+                clearCanvas(document.getElementById("tvCanvas"));
+            } else if (msg.type === "CIZ_START") {
+                startCizTurnTimer();
+            } else if (msg.type === "CIZ_CORRECT") {
+                handleCizCorrect();
+            } else if (msg.type === "CIZ_PASS") {
+                pickRandomCizWord(); renderCizHostUI(); broadcastState();
+            }
+        }
+
+        function initControllerPeer() {
+            if (isSandboxedPreview) return;
+            try {
+                peer = new Peer({ config: { iceServers: [{ urls: "stun:stun.l.google.com:19302" }] } });
+                peer.on("open", () => {
+                    hostConn = peer.connect(`adem-oyun-${roomCode}`);
+                    hostConn.on("open", () => hostConn.send({ type: "HELLO" }));
+                    hostConn.on("close", () => { document.getElementById("ctrlSlotLabel").textContent = "Bağlantı koptu, sayfayı yenileyin"; });
+                    hostConn.on("data", msg => {
+                        if (msg.type === "FULL") {
+                            document.getElementById("ctrlSlotLabel").textContent = "Oda dolu (en fazla 4 kişi)";
+                        } else if (msg.type === "ASSIGN") {
+                            mySlot = msg.slot;
+                            gameState = msg.state;
+                            document.getElementById("ctrlSlotLabel").textContent = `Oda: ${roomCode} • Oyuncu ${mySlot}`;
+                            renderControllerUI();
+                        } else if (msg.type === "STATE") {
+                            gameState = msg.state;
+                            renderControllerUI();
+                        }
+                    });
+                });
+                peer.on("error", () => { document.getElementById("ctrlSlotLabel").textContent = "Bağlanılamadı: oda kodunu kontrol edin"; });
+            } catch (e) {}
+        }
+
+        // ===== KUMANDA ARAYÜZÜ =====
+        function setupControllerView() {
+            if (window._controllerInitialized) {
+                document.getElementById("controllerView").classList.remove("hidden");
+                return;
+            }
+            window._controllerInitialized = true;
+            document.getElementById("controllerView").classList.remove("hidden");
+            document.getElementById("ctrlSlotLabel").textContent = `Oda: ${roomCode}`;
+
+            document.getElementById("winCloseBtn").addEventListener("click", () => {
+                document.getElementById("winModal").classList.add("hidden");
+            });
+
+            // Karakter grid
+            const charGrid = document.getElementById("ctrlCharGrid");
+            charGrid.innerHTML = "";
+            CHARACTERS.forEach(ch => {
+                const btn = document.createElement("button");
+                btn.className = "p-2 rounded-2xl bg-slate-800 border-2 border-slate-700 flex flex-col items-center gap-1 cursor-pointer touch-btn";
+                btn.innerHTML = `<span class="text-3xl">${ch.emoji}</span><span class="text-[10px] font-bold text-slate-200">${ch.name}</span>`;
+                btn.addEventListener("click", () => {
+                    myCharId = ch.id;
+                    Array.from(charGrid.children).forEach(b => b.classList.remove("border-sky-400", "bg-sky-500/20"));
+                    btn.classList.add("border-sky-400", "bg-sky-500/20");
+                });
+                charGrid.appendChild(btn);
+            });
+
+            // Renk paleti (12 renk)
+            const palette = document.getElementById("colorPalette");
+            palette.innerHTML = "";
+            COLORS_12.forEach(col => {
+                const b = document.createElement("button");
+                b.className = "h-8 rounded-lg border-2 border-slate-600 cursor-pointer touch-btn";
+                b.style.backgroundColor = col;
+                b.addEventListener("click", () => { currentBrushColor = col; isEraser = false; });
+                palette.appendChild(b);
+            });
+
+            document.getElementById("ctrlPickDalisBtn").addEventListener("click", () => {
+                hasSelectedGameOnPhone = true;
+                gameState.activeGame = "dalis";
+                if (hostConn?.open) hostConn.send({ type: "SELECT_GAME", game: "dalis" });
+                renderControllerUI();
+            });
+            document.getElementById("ctrlPickCizBtn").addEventListener("click", () => {
+                hasSelectedGameOnPhone = true;
+                gameState.activeGame = "ciz";
+                if (hostConn?.open) hostConn.send({ type: "SELECT_GAME", game: "ciz" });
+                renderControllerUI();
+            });
+            document.getElementById("ctrlBackHubBtn").addEventListener("click", () => {
+                if (window._inlinePreview) {
+                    window._inlinePreview = false;
+                    document.getElementById("controllerView").classList.add("hidden");
+                    document.getElementById("hostView").classList.remove("hidden");
+                    return;
+                }
+                hasSelectedGameOnPhone = false;
+                renderControllerUI();
+            });
+            document.getElementById("ctrlNewRoundBtn").addEventListener("click", () => {
+                if (hostConn?.open) hostConn.send({ type: "NEW_ROUND" });
+            });
+            document.getElementById("ctrlJoinGameBtn").addEventListener("click", () => {
+                const name = document.getElementById("ctrlNameInput").value.trim() || `Oyuncu ${mySlot}`;
+                hasJoinedProfile = true;
+                if (hostConn?.open) hostConn.send({ type: "JOIN_PROFILE", name, charId: myCharId });
+                renderControllerUI();
+            });
+
+            const diveBtn = document.getElementById("ctrlDiveBtn");
+            let diveT = null;
+            diveBtn.addEventListener("contextmenu", e => e.preventDefault());
+            diveBtn.addEventListener("pointerdown", e => {
+                const me = gameState.players[mySlot];
+                if (!hostConn?.open || diveT !== null || me.result !== null) return;
+                diveBtn.setPointerCapture(e.pointerId);
+                diveT = performance.now();
+                hostConn.send({ type: "DIVE_START" });
+                document.getElementById("ctrlResultText").textContent = "Suda bekliyorsun... Bırak!";
+            });
+            const endDive = () => {
+                if (diveT === null) return;
+                diveT = null;
+                if (hostConn?.open) hostConn.send({ type: "DIVE_END" });
+                document.getElementById("ctrlResultText").textContent = "Süren kilitlendi!";
+            };
+            diveBtn.addEventListener("pointerup", endDive);
+            diveBtn.addEventListener("pointercancel", endDive);
+
+            document.getElementById("ctrlJoinRedBtn").addEventListener("click", () => {
+                myCizTeam = "red";
+                const name = document.getElementById("ctrlCizNameInput").value.trim() || `Oyuncu ${mySlot}`;
+                if (hostConn?.open) hostConn.send({ type: "CIZ_JOIN", name, team: "red" });
+                renderControllerUI();
+            });
+            document.getElementById("ctrlJoinBlueBtn").addEventListener("click", () => {
+                myCizTeam = "blue";
+                const name = document.getElementById("ctrlCizNameInput").value.trim() || `Oyuncu ${mySlot}`;
+                if (hostConn?.open) hostConn.send({ type: "CIZ_JOIN", name, team: "blue" });
+                renderControllerUI();
+            });
+
+            document.getElementById("ctrlEraserBtn").addEventListener("click", () => { isEraser = true; });
+            document.getElementById("ctrlUndoBtn").addEventListener("click", () => {
+                strokeHistory.pop();
+                redrawCanvasFromHistory(document.getElementById("ctrlCanvas"));
+                if (hostConn?.open) hostConn.send({ type: "CIZ_UNDO" });
+            });
+            document.getElementById("ctrlClearBtn").addEventListener("click", () => {
+                strokeHistory = [];
+                clearCanvas(document.getElementById("ctrlCanvas"));
+                if (hostConn?.open) hostConn.send({ type: "CIZ_CLEAR" });
+            });
+            document.getElementById("ctrlCizStartBtn").addEventListener("click", () => {
+                if (hostConn?.open) hostConn.send({ type: "CIZ_START" });
+                else startCizTurnTimer();
+            });
+            document.getElementById("ctrlCizCorrectBtn").addEventListener("click", () => {
+                if (hostConn?.open) hostConn.send({ type: "CIZ_CORRECT" });
+                else handleCizCorrect();
+            });
+            document.getElementById("ctrlCizPassBtn").addEventListener("click", () => {
+                if (hostConn?.open) hostConn.send({ type: "CIZ_PASS" });
+                else { pickRandomCizWord(); renderControllerCizUI(); }
+            });
+            document.getElementById("cizTimeUpCloseBtn").addEventListener("click", () => {
+                document.getElementById("cizTimeUpModal").classList.add("hidden");
+            });
+
+            // Çizim olayları (setPointerCapture ile kesintisiz çizim + Undo kaydı)
+            const c = document.getElementById("ctrlCanvas");
+            let drawing = false, lastX = 0, lastY = 0, isNewStroke = false;
+            function getPos(e) {
+                const r = c.getBoundingClientRect();
+                return {
+                    x: Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)),
+                    y: Math.max(0, Math.min(1, (e.clientY - r.top) / r.height))
+                };
+            }
+            c.addEventListener("pointerdown", e => {
+                try { c.setPointerCapture(e.pointerId); } catch (err) {}
+                drawing = true;
+                isNewStroke = true;
+                strokeHistory.push([]);
+                const p = getPos(e); lastX = p.x; lastY = p.y;
+            });
+            c.addEventListener("pointermove", e => {
+                if (!drawing) return;
+                const p = getPos(e);
+                const col = isEraser ? "#ffffff" : currentBrushColor;
+                const w = isEraser ? 40 : 9;
+                drawLineOnCanvas(c, lastX, lastY, p.x, p.y, col, w);
+                if (!strokeHistory.length) strokeHistory.push([]);
+                strokeHistory[strokeHistory.length - 1].push({ x1: lastX, y1: lastY, x2: p.x, y2: p.y, color: col, width: w });
+                if (hostConn?.open) hostConn.send({ type: "CIZ_DRAW", x1: lastX, y1: lastY, x2: p.x, y2: p.y, color: col, width: w, isNewStroke });
+                isNewStroke = false;
+                lastX = p.x; lastY = p.y;
+            });
+            const endStroke = e => {
+                drawing = false;
+                isNewStroke = false;
+                try { if (e && c.hasPointerCapture(e.pointerId)) c.releasePointerCapture(e.pointerId); } catch (err) {}
+            };
+            c.addEventListener("pointerup", endStroke);
+            c.addEventListener("pointercancel", endStroke);
+        }
+
+        function renderControllerUI() {
+            renderWin();
+            document.getElementById("ctrlScoreText").textContent = scoreText();
+            document.getElementById("ctrlCizTimer").textContent = gameState.ciz.timeLeft;
+            document.getElementById("watcherTimer").textContent = gameState.ciz.timeLeft;
+            const hub = document.getElementById("ctrlGameHubPanel");
+            const setup = document.getElementById("ctrlSetupPanel");
+            const play = document.getElementById("ctrlPlayPanel");
+            const ciz = document.getElementById("ctrlCizPanel");
+
+            if (!hasSelectedGameOnPhone && !isPreviewDrawer && !window._inlinePreview) {
+                hub.classList.remove("hidden");
+                setup.classList.add("hidden");
+                play.classList.add("hidden");
+                ciz.classList.add("hidden");
+                return;
+            }
+            hub.classList.add("hidden");
+            const isCiz = gameState.activeGame === "ciz";
+            setup.classList.toggle("hidden", isCiz || hasJoinedProfile);
+            play.classList.toggle("hidden", isCiz || !hasJoinedProfile);
+            ciz.classList.toggle("hidden", !isCiz);
+
+            document.getElementById("ctrlTargetHint").textContent = `Hedef: ${gameState.targetTime} sn`;
+            const me = gameState.players[mySlot];
+            document.getElementById("ctrlResultText").textContent = me.result !== null ? `Süren: ${me.result} sn` : "Bıraktığında süren kilitlenir!";
+            if (isCiz) {
+                const needTeam = !myCizTeam && !isPreviewDrawer && !window._inlinePreview;
+                document.getElementById("ctrlCizTeamSelect").classList.toggle("hidden", !needTeam);
+                if (!needTeam) renderControllerCizUI();
+            }
+        }
+
+        function renderControllerCizUI() {
+            const isPreview = isPreviewDrawer || window._inlinePreview;
+            const isDrawer = isPreview || mySlot === gameState.ciz.currentDrawerSlot;
+            document.getElementById("ctrlCizPlayArea").classList.toggle("hidden", !isDrawer);
+            document.getElementById("ctrlCizWatcherArea").classList.toggle("hidden", isDrawer);
+
+            if (isDrawer) {
+                document.getElementById("ctrlCizCategory").textContent = gameState.ciz.currentCategory;
+                document.getElementById("ctrlCizWord").textContent = gameState.ciz.currentWord;
+                resizeCanvas(document.getElementById("ctrlCanvas"));
+                if (window._wordId !== gameState.ciz.wordId) {
+                    window._wordId = gameState.ciz.wordId;
+                    strokeHistory = [];
+                    clearCanvas(document.getElementById("ctrlCanvas"));
+                }
+            } else {
+                const isBlue = myCizTeam === "blue";
+                const card = document.getElementById("watcherTeamCard");
+                card.className = isBlue
+                    ? "rounded-3xl p-6 text-center shadow-2xl border-2 bg-sky-600/30 border-sky-400"
+                    : "rounded-3xl p-6 text-center shadow-2xl border-2 bg-rose-600/30 border-rose-400";
+                document.getElementById("watcherTeamIcon").textContent = isBlue ? "🔵" : "🔴";
+                document.getElementById("watcherTeamTitle").textContent = isBlue ? "Mavi Takım Üyesi" : "Kırmızı Takım Üyesi";
+                const activeTeamLabel = gameState.ciz.currentTeam === "blue" ? "Mavi Takım" : "Kırmızı Takım";
+                const activeDrawer = gameState.players[gameState.ciz.currentDrawerSlot];
+                document.getElementById("watcherTurnInfo").textContent = `Sıra: ${activeTeamLabel} • Çizer: ${activeDrawer ? activeDrawer.name : "Oyuncu"}`;
+                document.getElementById("watcherScoreRed").textContent = gameState.ciz.scoreRed;
+                document.getElementById("watcherScoreBlue").textContent = gameState.ciz.scoreBlue;
+            }
+
+            if (gameState.ciz.lastTurnSummary && window._lastSummaryTs !== gameState.ciz.lastTurnSummary.ts) {
+                window._lastSummaryTs = gameState.ciz.lastTurnSummary.ts;
+                showCizTimeUpModal(gameState.ciz.lastTurnSummary);
+            }
+        }
+    </script>
+</body>
+</html>
